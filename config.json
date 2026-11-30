@@ -1,5 +1,10 @@
+
 {
   "скины": {
-    "Денис": {"фото1": "tima3.jpg", "фото2": "tima4.jpg", "цена": 100000}
+    "Денис": {
+      "фото1": "https://githubusercontent.com",
+      "фото2": "https://githubusercontent.com",
+      "цена": 100000
+    }
   }
 }
