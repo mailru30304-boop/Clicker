@@ -16,8 +16,8 @@ from kivy.metrics import dp
 import settings, storage
 
 Window.clearcolor = (0.09, 0.09, 0.14, 1)
-SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "sb_publishable_b10K8t0n9KNVa1B9_rl0bQ_C2VOEpqP"
+TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/1/records"
+TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
 
 class КликабельнаяКартинка(ButtonBehavior, Image):
     pass
@@ -153,17 +153,37 @@ class VovaClickerApp(App):
 
     def синхронизировать_топ(self):
         мой = {"nickname": self.игрок.get("ник", "Игрок"), "coins": int(self.игрок["монеты"]), "level": int(self.игрок["уровень"])}
-        if not SUPABASE_URL or not SUPABASE_KEY:
-            return [мой], "База не подключена"
-        headers = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates"}
+        if not TABRICA_TOKEN:
+            return [мой], "Токен Tabrica не вписан"
+        headers = {"Authorization": f"Bearer {TABRICA_TOKEN}", "Content-Type": "application/json"}
         ctx = ssl._create_unverified_context()
         try:
-            payload = json.dumps({"device_id": self.игрок["id"], "nickname": мой["nickname"][:16], "coins": мой["coins"], "level": мой["level"]}).encode("utf-8")
-            urllib.request.urlopen(urllib.request.Request(f"{SUPABASE_URL}/rest/v1/leaderboard?on_conflict=device_id", data=payload, headers=headers, method="POST"), timeout=5, context=ctx).close()
-            with urllib.request.urlopen(urllib.request.Request(f"{SUPABASE_URL}/rest/v1/leaderboard?select=nickname,coins,level&order=coins.desc&limit=10", headers=headers, method="GET"), timeout=5, context=ctx) as resp:
-                return json.loads(resp.read().decode("utf-8")), "Топ-10 игроков онлайн"
+            with urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}?limit=100&response_format=names", headers=headers, method="GET"), timeout=6, context=ctx) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            rows = data.get("data", {}).get("records", []) if isinstance(data, dict) else []
+            мой_номер = None
+            игроки = []
+            for r in rows:
+                dev = str(r.get("device_id", ""))
+                if dev == str(self.игрок["id"]):
+                    мой_номер = r.get("number")
+                    игроки.append(мой)
+                elif r.get("nickname"):
+                    игроки.append({"nickname": str(r.get("nickname")), "coins": int(r.get("coins") or 0), "level": int(r.get("level") or 1)})
+
+            запись = json.dumps({"data": {"device_id": str(self.игрок["id"]), "nickname": мой["nickname"][:16], "coins": мой["coins"], "level": мой["level"]}}).encode("utf-8")
+            if мой_номер is not None:
+                urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}/{мой_номер}", data=запись, headers=headers, method="PATCH"), timeout=6, context=ctx).close()
+            else:
+                urllib.request.urlopen(urllib.request.Request(TABRICA_URL, data=запись, headers=headers, method="POST"), timeout=6, context=ctx).close()
+                игроки.append(мой)
+
+            игроки.sort(key=lambda x: x["coins"], reverse=True)
+            return (игроки[:10] if игроки else [мой]), "Топ-10 игроков онлайн"
         except Exception as e:
-            return [мой], f"Офлайн: {str(e)[:24]}"
+            детали = e.read().decode("utf-8", errors="ignore")[:80] if hasattr(e, "read") else str(e)[:40]
+            return [мой], f"Офлайн: {детали}"
+        
     def открыть_лидерборд(self, instance):
         окно_топ = ModalView(size_hint=(0.92, 0.85), background_color=(0.12, 0.12, 0.18, 1))
         макет = BoxLayout(orientation="vertical", padding=15, spacing=10)
