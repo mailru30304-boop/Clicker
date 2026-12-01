@@ -1,5 +1,4 @@
-#! python3.12
-import os, json, ssl, uuid, urllib.request
+import os, json, ssl, uuid, traceback, urllib.request
 from kivy.app import App
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.boxlayout import BoxLayout
@@ -25,14 +24,26 @@ class КликабельнаяКартинка(ButtonBehavior, Image):
 
 class VovaClickerApp(App):
     def build(self):
+        try:
+            return self.собрать_интерфейс()
+        except Exception:
+            box = BoxLayout(orientation="vertical", padding=20)
+            box.add_widget(Label(text=traceback.format_exc(), font_size="12sp"))
+            return box
+
+    def собрать_интерфейс(self):
         self.папка_кода = os.path.dirname(os.path.abspath(__file__))
         self.файл_сейва = os.path.join(self.user_data_dir, "vova_save.json")
-        storage.обновить_из_сети(self.user_data_dir)
+        try:
+            storage.обновить_из_сети(self.user_data_dir)
+        except Exception as e:
+            print("Сеть недоступна:", e)
+
         self.игрок = storage.загрузить_сейв(self.файл_сейва)
         self.игрок.setdefault("id", str(uuid.uuid4())[:12])
         self.игрок.setdefault("ник", "Игрок")
 
-        ко#рень = FloatLayout()
+        корень = FloatLayout()
         верх = BoxLayout(orientation="vertical", size_hint=(1, 0.25), pos_hint={"top": 0.93}, spacing=5)
         self.текст_монет = Label(text=f"Кочкоины: {self.игрок['монеты']}", font_size="26sp", bold=True, color=(0.98, 0.89, 0.69, 1))
         self.текст_статов = Label(text="", font_size="16sp", color=(0.8, 0.84, 0.96, 1))
@@ -45,26 +56,23 @@ class VovaClickerApp(App):
         self.кнопка_клик = КликабельнаяКартинка(size_hint=(0.65, 0.4), pos_hint={"center_x": 0.5, "center_y": 0.46}, allow_stretch=True, on_press=self.клик)
         self.поставить_скин(self.игрок["скин"])
         корень.add_widget(self.кнопка_клик)
-
         кн_маг = Button(text="МАГАЗИН", font_size="20sp", bold=True, size_hint=(0.7, 0.1), pos_hint={"center_x": 0.5, "y": 0.05}, background_normal="", background_color=(0.8, 0.65, 0.97, 1), color=(0.07, 0.07, 0.11, 1), on_release=self.открыть_магазин)
         корень.add_widget(кн_маг)
         self.тик = 0
         Clock.schedule_interval(self.таймер, 1.0)
-        путь_музыки = settings.МУЗЫКА if os.path.exists(settings.МУЗЫКА) else os.path.join(self.папка_кода, "fonpesnya.mp3")
+
+        self.музыка = None
+        путь_музыки = self.путь_к_файлу("fonpesnya.mp3")
         if os.path.exists(путь_музыки):
-            self.музыка = SoundLoader.load(путь_музыки)
-            if self.музыка:
-                self.музыка.loop, self.музыка.volume = True, 0.5
-                self.музыка.play()
-            else:
-                try:
-                    import pygame
-                    pygame.mixer.init()
-                    pygame.mixer.music.load(путь_музыки)
-                    pygame.mixer.music.set_volume(0.5)
-                    pygame.mixer.music.play(-1)
-                except Exception as e:
-                    print("Ошибка музыки:", e)
+            try:
+                self.музыка = SoundLoader.load(путь_музыки)
+                if self.музыка:
+                    self.музыка.loop = True
+                    self.музыка.volume = 0.5
+                    self.музыка.play()
+            except Exception as e:
+                print("Ошибка музыки:", e)
+
         self.обновить_экран()
         return корень
 
@@ -269,20 +277,15 @@ class VovaClickerApp(App):
 
 def добавить_верхние_кнопки(dt):
     app = App.get_running_app()
-    if not app or not app.root:
+    if not app or not app.root or not hasattr(app, "открыть_лидерборд"):
         return
     app.звук_вкл = True
     кн_звук = Button(text="Звук: ВКЛ", font_size="14sp", bold=True, size_hint=(0.24, 0.045), pos_hint={"right": 0.96, "top": 0.985}, background_normal="", background_color=(0.19, 0.2, 0.27, 1), color=(0.8, 0.84, 0.96, 1))
     def переключить(inst):
         app.звук_вкл = not app.звук_вкл
-        гр = 0.5 if app.звук_вкл else 0.0
         кн_звук.text = "Звук: ВКЛ" if app.звук_вкл else "Звук: ВЫКЛ"
         if getattr(app, "музыка", None):
-            app.музыка.volume = гр
-        else:
-            import pygame
-            if pygame.mixer.get_init():
-                pygame.mixer.music.set_volume(гр)
+            app.музыка.volume = 0.5 if app.звук_вкл else 0.0
     кн_звук.bind(on_release=переключить)
     app.root.add_widget(кн_звук)
     app.root.add_widget(Button(text="ТОП ИГРОКОВ", font_size="14sp", bold=True, size_hint=(0.32, 0.045), pos_hint={"x": 0.04, "top": 0.985}, background_normal="", background_color=(0.98, 0.89, 0.69, 1), color=(0.07, 0.07, 0.11, 1), on_release=app.открыть_лидерборд))
