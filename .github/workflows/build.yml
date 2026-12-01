@@ -16,7 +16,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Install system packages
         run: |
@@ -28,8 +28,9 @@ jobs:
           APP_ANDROID_ACCEPT_SDK_LICENSE: 1
           BUILDOZER_WARN_ON_ROOT: 0
         run: |
-          pip install --upgrade pip setuptools wheel
-          pip install buildozer==1.5.0 cython==0.29.36 virtualenv
+          pip install "pip<25" setuptools wheel
+          pip install cython==0.29.36 virtualenv
+          pip install --upgrade git+https://github.com/kivy/buildozer
           buildozer android debug
 
       - name: Upload APK
