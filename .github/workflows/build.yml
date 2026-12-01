@@ -1,4 +1,5 @@
 name: Build APK
+name: Build APK
 
 on:
   push:
@@ -29,8 +30,7 @@ jobs:
           BUILDOZER_WARN_ON_ROOT: 0
         run: |
           pip install "pip<25" setuptools wheel
-          pip install cython==0.29.36 virtualenv
-          pip install https://github.com
+          pip install cython==0.29.36 virtualenv buildozer
           buildozer android debug
 
       - name: Upload APK
