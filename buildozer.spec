@@ -1,18 +1,18 @@
 [app]
-title = Vova Clicker
-package.name = vovaclicker
+title = KochClicker
+package.name = kochclicker
 package.domain = org.vova
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,mp3,ogg,json
+source.include_exts = py,png,jpg,jpeg,kv,ttf,mp3,wav,json
 version = 1.0
-requirements = python3,kivy==2.3.0
+requirements = python3,kivy==2.3.0,sdl2_image,sdl2_ttf,sdl2_mixer,pillow,openssl,certifi
 orientation = portrait
 fullscreen = 1
 android.permissions = INTERNET
-android.api = 33
+android.api = 34
 android.minapi = 21
 android.ndk = 25b
-android.archs = arm64-v8a, armeabi-v7a
+android.archs = arm64-v8a
 android.accept_sdk_license = True
 p4a.branch = release-2024.01.21
 
