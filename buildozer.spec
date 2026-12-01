@@ -5,7 +5,7 @@ package.domain = org.vova
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,mp3,ogg,json
 version = 1.0
-requirements = python3,kivy==2.3.0,openssl
+requirements = python3,kivy==2.3.0
 orientation = portrait
 fullscreen = 1
 android.permissions = INTERNET
@@ -14,7 +14,7 @@ android.minapi = 21
 android.ndk = 25b
 android.archs = arm64-v8a
 android.accept_sdk_license = True
-p4a.branch = v2024.01.21
+p4a.branch = master
 
 [buildozer]
 log_level = 2
