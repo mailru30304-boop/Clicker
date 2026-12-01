@@ -1,3 +1,4 @@
+#! python3.12
 import os, json, ssl, uuid, urllib.request
 from kivy.app import App
 from kivy.uix.floatlayout import FloatLayout
@@ -31,7 +32,7 @@ class VovaClickerApp(App):
         self.игрок.setdefault("id", str(uuid.uuid4())[:12])
         self.игрок.setdefault("ник", "Игрок")
 
-        корень = FloatLayout()
+        ко#рень = FloatLayout()
         верх = BoxLayout(orientation="vertical", size_hint=(1, 0.25), pos_hint={"top": 0.93}, spacing=5)
         self.текст_монет = Label(text=f"Кочкоины: {self.игрок['монеты']}", font_size="26sp", bold=True, color=(0.98, 0.89, 0.69, 1))
         self.текст_статов = Label(text="", font_size="16sp", color=(0.8, 0.84, 0.96, 1))
