@@ -16,8 +16,8 @@ from kivy.metrics import dp
 import settings, storage
 
 Window.clearcolor = (0.09, 0.09, 0.14, 1)
-SUPABASE_URL = ""
-SUPABASE_KEY = ""
+SUPABASE_URL = "https://wikysgymjgenyshcwwmc.supabase.co"
+SUPABASE_KEY = "sb_publishable_b10K8t0n9KNVa1B9_rl0bQ_C2VOEpqP"
 
 class КликабельнаяКартинка(ButtonBehavior, Image):
     pass
