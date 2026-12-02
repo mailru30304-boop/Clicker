@@ -1,9 +1,10 @@
-import os, json, ssl, urllib.request
+import os, json, time, ssl, urllib.request
 import settings
 
 URL_КОНФИГА = "https://api.tabrica.ru/public/v2/databases/1/tables/2/records"
 URL_ПАПКИ = "https://raw.githubusercontent.com/mailru30304-boop/Clicker/main/"
 TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
+
 
 def обновить_из_сети(папка_данных):
     ctx = ssl._create_unverified_context()
@@ -22,25 +23,19 @@ def обновить_из_сети(папка_данных):
                 if k and v:
                     try:
                         собранное[k] = json.loads(v) if isinstance(v, str) else v
-                    except Exception as err:
-                        print(f"ОШИБКА JSON в строке '{k}':", err)
-            print("TABRICA CONFIG OK:", list(собранное.keys()))
+                    except Exception:
+                        pass
             if собранное:
                 данные = собранное
                 with open(файл_кэша, "w", encoding="utf-8") as f:
                     json.dump(данные, f, ensure_ascii=False)
-    except Exception as e:
-        print("TABRICA CONFIG ERR:", e)
+    except Exception:
         if os.path.exists(файл_кэша):
             try:
                 with open(файл_кэша, "r", encoding="utf-8") as f:
                     данные = json.load(f)
             except Exception:
                 pass
-
-
-
-
     if not данные:
         return
     if "скины" in данные:
@@ -56,6 +51,21 @@ def обновить_из_сети(папка_данных):
         settings.СНАРЯЖЕНИЕ.update(данные["снаряжение"])
     if "боссы" in данные:
         settings.БОССЫ[:] = данные["боссы"]
+    if "титулы" in данные:
+        settings.ТИТУЛЫ_ПЕРЕРОЖДЕНИЯ.clear()
+        settings.ТИТУЛЫ_ПЕРЕРОЖДЕНИЯ.update({int(k): v for k, v in данные["титулы"].items()})
+    if "цвета_титулов" in данные:
+        settings.ЦВЕТА_ТИТУЛОВ.update(данные["цвета_титулов"])
+    if "квесты" in данные:
+        settings.КВЕСТЫ[:] = данные["квесты"]
+    if "ачивки" in данные:
+        settings.АЧИВКИ[:] = данные["ачивки"]
+    if "промокоды" in данные:
+        settings.ПРОМОКОДЫ.clear()
+        settings.ПРОМОКОДЫ.update({str(k).upper(): v for k, v in данные["промокоды"].items()})
+    if "версия" in данные:
+        settings.ВЕРСИЯ_СЕРВЕРА = str(данные["версия"]).strip().strip('"')
+
     for скин in settings.СКИНЫ.values():
         for ключ in ("фото1", "фото2"):
             имя_ф = скин.get(ключ)
@@ -78,9 +88,14 @@ def обновить_из_сети(папка_данных):
 
 def загрузить_сейв(путь):
     база = {
-        "монеты": 0, "клик": 1, "авто": 0, "уровень": 1, "опыт": 0, "нужно_опыта": 20,
+        "монеты": 0, "клик": 1, "авто": 0, "уровень": 1, "опыт": 0, "нужно_опыта": 25,
         "скин": "Вова", "купленные_скины": ["Вова"], "цены": {},
-        "инвентарь": [], "надето": {"оружие": None, "броня": None, "артефакт": None}, "этаж": 1
+        "инвентарь": [], "надето": {"оружие": None, "броня": None, "артефакт": None}, "этаж": 1,
+        "престиж": 0, "титулы": [], "активный_титул": "",
+        "квесты_готовы": [], "ачивки_готовы": [], "промо_готовы": [],
+        "всего_кликов": 0, "всего_критов": 0, "побед_боссов": 0,
+        "последний_вход": time.time(), "дейли_день": 0, "дейли_дата": "",
+        "вибро": True, "уст_версия": settings.ВЕРСИЯ
     }
     if os.path.exists(путь):
         try:
@@ -88,12 +103,19 @@ def загрузить_сейв(путь):
                 база.update(json.load(f))
         except Exception:
             pass
-    база.setdefault("инвентарь", [])
-    база.setdefault("надето", {"оружие": None, "броня": None, "артефакт": None})
-    база.setdefault("этаж", 1)
+    for k, v in [
+        ("инвентарь", []), ("надето", {"оружие": None, "броня": None, "артефакт": None}), ("этаж", 1),
+        ("престиж", 0), ("титулы", []), ("активный_титул", ""),
+        ("квесты_готовы", []), ("ачивки_готовы", []), ("промо_готовы", []),
+        ("всего_кликов", 0), ("всего_критов", 0), ("побед_боссов", 0),
+        ("последний_вход", time.time()), ("дейли_день", 0), ("дейли_дата", ""),
+        ("вибро", True), ("уст_версия", settings.ВЕРСИЯ)
+    ]:
+        база.setdefault(k, v)
     return база
 
 def сохранить_сейв(путь, игрок):
+    игрок["последний_вход"] = time.time()
     try:
         with open(путь, "w", encoding="utf-8") as f:
             json.dump(игрок, f, ensure_ascii=False)
