@@ -66,34 +66,45 @@ class КочКликер(App):
         ...
 
     def проверка_античит(self, pos=None):
-        if not hasattr(self, "история_коорд"):
-            self.история_коорд = []
+        if getattr(self, "пранк_открыт", False):
+            return False, ""
         сейчас = time.monotonic()
-        if сейчас < self.бан_кликов_до:
-            return False, "АНТИЧИТ: БЛОК НА 3 СЕК!"
-        if self.история_кликов and (сейчас - self.история_кликов[-1]) < 0.015:
-            self.бан_кликов_до = сейчас + 3.0
-            self.история_кликов.clear()
-            self.история_коорд.clear()
-            return False, "АНТИЧИТ: АВТОКЛИКЕР!"
+        if сейчас - getattr(self, "последний_клик_время", 0.0) > 4.0:
+            self.старт_серии_кликов = сейчас
+        self.последний_клик_время = сейчас
+
+        if getattr(self, "старт_серии_кликов", 0.0) and (сейчас - self.старт_серии_кликов) >= 600:
+            self.показать_ночной_пранк()
+            return False, ""
+
+        self.история_кликов = [t for t in self.история_кликов if (сейчас - t) < 1.0]
+        if len(self.история_кликов) >= 20:
+            return False, ""
         self.история_кликов.append(сейчас)
-        if len(self.история_кликов) > 20:
-            self.история_кликов.pop(0)
-        if len(self.история_кликов) == 20 and (сейчас - self.история_кликов[0]) < 0.75:
-            self.бан_кликов_до = сейчас + 3.0
-            self.история_кликов.clear()
-            self.история_коорд.clear()
-            return False, "АНТИЧИТ: СЛИШКОМ БЫСТРО!"
-        if pos is not None:
-            self.история_коорд.append((round(pos[0], 1), round(pos[1], 1)))
-            if len(self.история_коорд) > 12:
-                self.история_коорд.pop(0)
-            if len(self.история_коорд) == 12 and len(set(self.история_коорд)) == 1:
-                self.бан_кликов_до = сейчас + 3.0
-                self.история_кликов.clear()
-                self.история_коорд.clear()
-                return False, "АНТИЧИТ: КЛИК В ОДНУ ТОЧКУ!"
         return True, ""
+
+    def показать_ночной_пранк(self):
+        if getattr(self, "пранк_открыт", False):
+            return
+        self.пранк_открыт = True
+        if "МАМКИН АВТОКЛИКЕР" not in self.игрок.get("титулы", []):
+            self.игрок.setdefault("титулы", []).append("МАМКИН АВТОКЛИКЕР")
+        self.игрок["активный_титул"] = "МАМКИН АВТОКЛИКЕР"
+        storage.сохранить_сейв(self.файл_сейва, self.игрок)
+        self.обновить_экран()
+
+        окно = ModalView(size_hint=(0.9, 0.5), background_color=(0.15, 0.11, 0.18, 1), auto_dismiss=False)
+        м = BoxLayout(orientation="vertical", padding=15, spacing=10)
+        м.add_widget(Label(text="СПАЛИЛСЯ НА НОЧНОМ ФАРМЕ!", font_size="16sp", bold=True, color=(1, 0.4, 0.6, 1)))
+        м.add_widget(Label(text="Ты тыкаешь без паузы уже 10 минут!\nЗа упорство тебе выдан титул:\n[МАМКИН АВТОКЛИКЕР]", font_size="13sp", halign="center", color=(0.9, 0.92, 0.98, 1)))
+        def закрыть_пранк(inst):
+            self.пранк_открыт = False
+            self.старт_серии_кликов = time.monotonic()
+            окно.dismiss()
+        м.add_widget(Button(text="Я НЕ РОБОТ, ПРОДОЛЖИТЬ", font_size="12sp", size_hint=(1, 0.25), bold=True, background_normal="", background_color=(0.65, 0.89, 0.63, 1), color=(0.07, 0.07, 0.1, 1), on_release=закрыть_пранк))
+        окно.add_widget(м)
+        окно.open()
+
 
     def сделать_карточку(self, текст, высота, фон, цвет_текста, шрифт="11sp"):
         кн = Button(
