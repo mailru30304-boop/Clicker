@@ -1,17 +1,8 @@
 import os, sys, json, uuid, random, time, datetime, ssl, threading, urllib.request
 from kivy.app import App
 from kivy.utils import platform
-def _папка_ота():
-    if platform == "android":
-        try:
-            from jnius import autoclass
-            ctx = autoclass("org.kivy.android.PythonActivity").mActivity
-            return os.path.join(ctx.getFilesDir().getAbsolutePath(), "app", "ota_update")
-        except Exception:
-            pass
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "ota_update")
 
-ПАПКА_ОБНОВ = _папка_ота()
+ПАПКА_ОБНОВ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ota_update")
 if os.path.exists(os.path.join(ПАПКА_ОБНОВ, "main.py")) and ПАПКА_ОБНОВ not in sys.path:
     sys.path.insert(0, ПАПКА_ОБНОВ)
     if __name__ == "__main__":
