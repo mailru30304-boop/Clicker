@@ -1,6 +1,6 @@
 import os, sys, json, uuid, random, time, datetime, ssl, threading, urllib.request
 from kivy.app import App
-
+from kivy.utils import platform
 def _папка_ота():
     if platform == "android":
         try:
@@ -62,23 +62,37 @@ class КочКликер(App):
         except Exception:
             pass
 
-        def проверка_античит(self):
+    def вибрировать(self, сек=0.03):
+        ...
+
+    def проверка_античит(self, pos=None):
+        if not hasattr(self, "история_коорд"):
+            self.история_коорд = []
         сейчас = time.monotonic()
         if сейчас < self.бан_кликов_до:
-            return False, "Античит: подожди 2 сек (автокликер)!"
-        self.история_кликов.append(сейчас)
-        if len(self.история_кликов) > 39:
-            self.история_кликов.pop(0)
-        if len(self.история_кликов) == 39 and (сейчас - self.история_кликов[0]) < 1.0:
-            self.бан_кликов_до = сейчас + 2.0
+            return False, "АНТИЧИТ: БЛОК НА 3 СЕК!"
+        if self.история_кликов and (сейчас - self.история_кликов[-1]) < 0.015:
+            self.бан_кликов_до = сейчас + 3.0
             self.история_кликов.clear()
-            return False, "Античит: не быстрее 38 кликов/сек!"
-        if len(self.история_кликов) >= 16:
-            интервалы = [self.история_кликов[i] - self.история_кликов[i - 1] for i in range(-15, 0)]
-            if (max(интервалы) - min(интервалы)) < 0.0008:
-                self.бан_кликов_до = сейчас + 2.0
+            self.история_коорд.clear()
+            return False, "АНТИЧИТ: АВТОКЛИКЕР!"
+        self.история_кликов.append(сейчас)
+        if len(self.история_кликов) > 20:
+            self.история_кликов.pop(0)
+        if len(self.история_кликов) == 20 and (сейчас - self.история_кликов[0]) < 0.75:
+            self.бан_кликов_до = сейчас + 3.0
+            self.история_кликов.clear()
+            self.история_коорд.clear()
+            return False, "АНТИЧИТ: СЛИШКОМ БЫСТРО!"
+        if pos is not None:
+            self.история_коорд.append((round(pos[0], 1), round(pos[1], 1)))
+            if len(self.история_коорд) > 12:
+                self.история_коорд.pop(0)
+            if len(self.история_коорд) == 12 and len(set(self.история_коорд)) == 1:
+                self.бан_кликов_до = сейчас + 3.0
                 self.история_кликов.clear()
-                return False, "Античит: обнаружен автокликер!"
+                self.история_коорд.clear()
+                return False, "АНТИЧИТ: КЛИК В ОДНУ ТОЧКУ!"
         return True, ""
 
     def сделать_карточку(self, текст, высота, фон, цвет_текста, шрифт="11sp"):
@@ -407,8 +421,10 @@ class КочКликер(App):
         self.кн_престиж.text = f"ПЕРЕРОЖДЕНИЕ: {пр} (x{множ})"
 
     def нажать_кнопку(self, instance):
-        ок, сообщ = self.проверка_античит()
+        поз = instance.last_touch.pos if getattr(instance, "last_touch", None) else None
+        ок, сообщ = self.проверка_античит(поз)
         if not ок:
+            self.доход_текст.color = (1, 0.35, 0.35, 1)
             self.доход_текст.text = сообщ
             return
         if self.игрок.get("звук", True) and self.звуки:
