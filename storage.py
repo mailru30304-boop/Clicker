@@ -1,8 +1,8 @@
 import os, json, time, ssl, urllib.request
 import settings
 
-URL_КОНФИГА = "https://tabrica.ru"
-URL_ПАПКИ = "https://githubusercontent.com"
+URL_КОНФИГА = "https://api.tabrica.ru/public/v2/databases/1/tables/2/records"
+URL_ПАПКИ = "https://raw.githubusercontent.com/mailru30304-boop/Clicker/main/"
 TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
 
 def обновить_из_сети(папка_данных):
