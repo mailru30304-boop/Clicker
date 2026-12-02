@@ -1,203 +1,363 @@
-import os, json, ssl, uuid, random, traceback, urllib.request
+import os, sys, json, uuid, random, time, datetime, ssl, threading, urllib.request
 from kivy.app import App
-from kivy.uix.floatlayout import FloatLayout
+
+ПАПКА_ОБНОВ = os.path.join(os.path.expanduser("~"), ".kochclicker_ota")
+if os.path.exists(os.path.join(ПАПКА_ОБНОВ, "main.py")) and ПАПКА_ОБНОВ not in sys.path:
+    sys.path.insert(0, ПАПКА_ОБНОВ)
+    if __name__ == "__main__":
+        with open(os.path.join(ПАПКА_ОБНОВ, "main.py"), "r", encoding="utf-8") as _f:
+            exec(compile(_f.read(), os.path.join(ПАПКА_ОБНОВ, "main.py"), "exec"), globals())
+        sys.exit(0)
+
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
-from kivy.uix.textinput import TextInput
-from kivy.uix.button import Button
-from kivy.uix.label import Label
-from kivy.uix.image import Image
 from kivy.uix.modalview import ModalView
+from kivy.uix.textinput import TextInput
+from kivy.uix.label import Label
+from kivy.uix.button import Button
+from kivy.uix.image import Image
 from kivy.uix.behaviors import ButtonBehavior
-from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.core.audio import SoundLoader
-from kivy.metrics import dp
+from kivy.clock import Clock
+from kivy.utils import platform
 import settings, storage
 
-Window.clearcolor = (0.09, 0.09, 0.14, 1)
+Window.clearcolor = (0.11, 0.11, 0.16, 1)
+
 TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/1/records"
-TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
+TABRICA_TOKEN = "ВСТАВЬ_СЮДА_СВОЙ_ТОКЕН_tab_ИЗ_TABRICA"
+GITHUB_RAW_URL = "https://githubusercontent.com"
 
 class КликабельнаяКартинка(ButtonBehavior, Image):
     pass
 
-class VovaClickerApp(App):
-    def build(self):
+class КочКликер(App):
+    def путь_к_файлу(self, имя):
+        if os.path.exists(имя):
+            return имя
+        путь = os.path.join(self.user_data_dir, имя)
+        return путь if os.path.exists(путь) else "vova.jpg"
+
+    def вибрировать(self, сек=0.03):
+        if not self.игрок.get("вибро", True) or platform != "android":
+            return
         try:
-            return self.собрать_интерфейс()
+            from jnius import autoclass
+            PythonActivity = autoclass("org.kivy.android.PythonActivity")
+            Context = autoclass("android.content.Context")
+            vibrator = PythonActivity.mActivity.getSystemService(Context.VIBRATOR_SERVICE)
+            if vibrator:
+                vibrator.vibrate(int(сек * 1000))
         except Exception:
-            box = BoxLayout(orientation="vertical", padding=20)
-            box.add_widget(Label(text=traceback.format_exc(), font_size="12sp"))
-            return box
+            pass
 
-    def собрать_интерфейс(self):
-        self.папка_кода = os.path.dirname(os.path.abspath(__file__))
+    def проверка_античит(self):
+        сейчас = time.monotonic()
+        if сейчас < self.бан_кликов_до:
+            return False, "Античит: подожди 3 сек (автокликер)!"
+        self.история_кликов.append(сейчас)
+        if len(self.история_кликов) > 16:
+            self.история_кликов.pop(0)
+        if len(self.история_кликов) == 16 and (сейчас - self.история_кликов[0]) < 1.0:
+            self.бан_кликов_до = сейчас + 3.0
+            self.история_кликов.clear()
+            return False, "Античит: не быстрее 15 кликов/сек!"
+        if len(self.история_кликов) >= 9:
+            интервалы = [self.история_кликов[i] - self.история_кликов[i - 1] for i in range(-8, 0)]
+            if (max(интервалы) - min(интервалы)) < 0.003:
+                self.бан_кликов_до = сейчас + 3.0
+                self.история_кликов.clear()
+                return False, "Античит: обнаружен автокликер!"
+        return True, ""
+    def build(self):
+        self.title = "КочКликер"
+        self.история_кликов = []
+        self.бан_кликов_до = 0.0
+        os.makedirs(self.user_data_dir, exist_ok=True)
+        storage.обновить_из_сети(self.user_data_dir)
         self.файл_сейва = os.path.join(self.user_data_dir, "vova_save.json")
-        try:
-            storage.обновить_из_сети(self.user_data_dir)
-        except Exception as e:
-            print("Сеть недоступна:", e)
-
+        старый_вход = None
+        if os.path.exists(self.файл_сейва):
+            try:
+                with open(self.файл_сейва, "r", encoding="utf-8") as f:
+                    старый_вход = json.load(f).get("последний_вход")
+            except Exception:
+                pass
         self.игрок = storage.загрузить_сейв(self.файл_сейва)
         self.игрок.setdefault("id", str(uuid.uuid4())[:12])
         self.игрок.setdefault("ник", "Игрок")
+        self.игрок.setdefault("звук", True)
+        self.игрок.setdefault("музыка", True)
 
-        корень = FloatLayout()
-        верх = BoxLayout(orientation="vertical", size_hint=(1, 0.25), pos_hint={"top": 0.93}, spacing=5)
-        self.текст_монет = Label(text="", font_size="25sp", bold=True, color=(0.98, 0.89, 0.69, 1))
-        self.текст_статов = Label(text="", font_size="15sp", color=(0.8, 0.84, 0.96, 1))
-        self.кн_уровень = Button(text="", size_hint=(0.68, 0.7), pos_hint={"center_x": 0.5}, background_normal="", background_color=(0.19, 0.2, 0.27, 1), color=(0.65, 0.89, 0.63, 1), bold=True, on_release=self.открыть_уровень)
-        верх.add_widget(self.текст_монет)
-        верх.add_widget(self.текст_статов)
-        верх.add_widget(self.кн_уровень)
-        корень.add_widget(верх)
+        self.звуки = [SoundLoader.load(ф) for ф in ("slap1.mp3", "slap2.mp3", "slap3.mp3") if os.path.exists(ф)]
+        self.музыка = SoundLoader.load("music.mp3") if os.path.exists("music.mp3") else None
+        if self.музыка:
+            self.музыка.loop = True
+            self.музыка.volume = 0.35
+            if self.игрок["музыка"]:
+                self.музыка.play()
 
-        self.кнопка_клик = КликабельнаяКартинка(size_hint=(0.65, 0.4), pos_hint={"center_x": 0.5, "center_y": 0.47}, allow_stretch=True, on_press=self.клик)
-        self.поставить_скин(self.игрок["скин"])
-        корень.add_widget(self.кнопка_клик)
-        низ_кнопки = BoxLayout(size_hint=(0.88, 0.095), pos_hint={"center_x": 0.5, "y": 0.04}, spacing=12)
-        низ_кнопки.add_widget(Button(text="МАГАЗИН", font_size="18sp", bold=True, background_normal="", background_color=(0.8, 0.65, 0.97, 1), color=(0.07, 0.07, 0.11, 1), on_release=self.открыть_магазин))
-        низ_кнопки.add_widget(Button(text="ПОДЗЕМЕЛЬЕ", font_size="18sp", bold=True, background_normal="", background_color=(0.95, 0.55, 0.66, 1), color=(0.07, 0.07, 0.11, 1), on_release=self.открыть_подземелье))
-        корень.add_widget(низ_кнопки)
+        корневой = BoxLayout(orientation="vertical", padding=[15, 25, 15, 15], spacing=8)
 
-        self.тик = 0
-        Clock.schedule_interval(self.таймер, 1.0)
-        self.музыка = None
-        путь_музыки = self.путь_к_файлу("fonpesnya.mp3")
-        if os.path.exists(путь_музыки):
-            try:
-                self.музыка = SoundLoader.load(путь_музыки)
-                if self.музыка:
-                    self.музыка.loop = True
-                    self.музыка.volume = 0.5
-                    self.музыка.play()
-            except Exception as e:
-                print("Ошибка музыки:", e)
+        топ_бар = BoxLayout(size_hint=(1, 0.065), spacing=6)
+        self.кн_топ = Button(text="ТОП", font_size="12sp", bold=True, background_normal="", background_color=(0.24, 0.25, 0.34, 1), color=(0.98, 0.89, 0.69, 1))
+        self.кн_топ.bind(on_release=self.открыть_лидерборд)
+        self.кн_дейли = Button(text="БОНУС ДНЯ", font_size="12sp", bold=True, background_normal="", background_color=(0.28, 0.24, 0.18, 1), color=(0.98, 0.89, 0.69, 1))
+        self.кн_дейли.bind(on_release=self.открыть_бонус_дня)
+        кн_настр = Button(text="НАСТРОЙКИ", font_size="12sp", bold=True, background_normal="", background_color=(0.2, 0.21, 0.28, 1), color=(0.8, 0.84, 0.96, 1))
+        кн_настр.bind(on_release=self.открыть_настройки)
+        топ_бар.add_widget(self.кн_топ)
+        топ_бар.add_widget(self.кн_дейли)
+        топ_бар.add_widget(кн_настр)
+        корневой.add_widget(топ_бар)
+
+        шапка = BoxLayout(orientation="vertical", size_hint=(1, 0.13), spacing=2)
+        self.счетчик_текст = Label(text="0 Кочкоинов", font_size="28sp", bold=True, color=(0.98, 0.89, 0.69, 1))
+        self.доход_текст = Label(text="Клик: +1 | Авто: +0/сек", font_size="13sp", color=(0.65, 0.89, 0.63, 1))
+        шапка.add_widget(self.счетчик_текст)
+        шапка.add_widget(self.доход_текст)
+        корневой.add_widget(шапка)
+
+        self.инфо_уровня = Button(text="Уровень 1", markup=True, font_size="13sp", bold=True, size_hint=(1, 0.06), background_normal="", background_color=(0.18, 0.19, 0.26, 1), color=(0.8, 0.84, 0.96, 1))
+        self.инфо_уровня.bind(on_release=self.открыть_уровень)
+        корневой.add_widget(self.инфо_уровня)
+
+        панель_целей = BoxLayout(size_hint=(1, 0.062), spacing=6)
+        self.кн_престиж = Button(text="", font_size="12sp", bold=True, background_normal="", background_color=(0.24, 0.18, 0.34, 1), color=(0.98, 0.89, 0.69, 1))
+        self.кн_престиж.bind(on_release=self.открыть_перерождение)
+        self.кн_квесты = Button(text="КВЕСТЫ / АЧИВКИ / ТИТУЛЫ", font_size="11sp", bold=True, background_normal="", background_color=(0.18, 0.28, 0.34, 1), color=(0.65, 0.89, 0.63, 1))
+        self.кн_квесты.bind(on_release=self.открыть_квесты_титулы)
+        панель_целей.add_widget(self.кн_престиж)
+        панель_целей.add_widget(self.кн_квесты)
+        корневой.add_widget(панель_целей)
+
+        центр = BoxLayout(size_hint=(1, 0.45), padding=8)
+        self.картинка_героя = КликабельнаяКартинка(source=self.путь_к_файлу(self.текущий_скин()["фото1"]), allow_stretch=True, keep_ratio=True)
+        self.картинка_героя.bind(on_press=self.нажать_кнопку)
+        центр.add_widget(self.картинка_героя)
+        корневой.add_widget(центр)
+
+        ряд_рпг = BoxLayout(size_hint=(1, 0.075), spacing=8)
+        кн_данж = Button(text="ПОДЗЕМЕЛЬЕ", font_size="13sp", bold=True, background_normal="", background_color=(0.85, 0.35, 0.42, 1), color=(1, 1, 1, 1))
+        кн_данж.bind(on_release=self.открыть_подземелье)
+        кн_шмот = Button(text="СНАРЯЖЕНИЕ", font_size="13sp", bold=True, background_normal="", background_color=(0.98, 0.70, 0.53, 1), color=(0.07, 0.07, 0.1, 1))
+        кн_шмот.bind(on_release=self.открыть_снаряжение)
+        ряд_рпг.add_widget(кн_данж)
+        ряд_рпг.add_widget(кн_шмот)
+        корневой.add_widget(ряд_рпг)
+
+        низ = BoxLayout(size_hint=(1, 0.08), spacing=8)
+        кн_скины = Button(text="ПЕРСОНАЖИ", font_size="13sp", bold=True, background_normal="", background_color=(0.8, 0.65, 0.97, 1), color=(0.07, 0.07, 0.1, 1))
+        кн_скины.bind(on_release=self.открыть_скины)
+        кн_магазин = Button(text="УЛУЧШЕНИЯ", font_size="13sp", bold=True, background_normal="", background_color=(0.54, 0.71, 0.98, 1), color=(0.07, 0.07, 0.1, 1))
+        кн_магазин.bind(on_release=self.открыть_магазин)
+        низ.add_widget(кн_скины)
+        низ.add_widget(кн_магазин)
+        корневой.add_widget(низ)
 
         self.обновить_экран()
-        return корень
+        Clock.schedule_interval(self.авто_доход, 1.0)
+        Clock.schedule_interval(lambda dt: storage.сохранить_сейв(self.файл_сейва, self.игрок), 5.0)
+        if старый_вход:
+            Clock.schedule_once(lambda dt: self.проверить_офлайн_доход(старый_вход), 0.6)
+        Clock.schedule_once(lambda dt: self.проверить_наличие_обновы(авто=True), 1.2)
+        return корневой
+        def текущий_титул_текст(self, цветной=False):
+        т = self.игрок.get("активный_титул", "")
+        if not т:
+            return ""
+        if цветной:
+            hex_ц = getattr(settings, "ЦВЕТА_ТИТУЛОВ", {}).get(т, "ffd54f")
+            return f"[color=#{hex_ц}][b][{т}][/b][/color]"
+        return f"[{т}]"
 
-    def путь_к_файлу(self, имя):
-        for p in (имя, os.path.join(self.user_data_dir, имя), os.path.join(self.папка_кода, имя)):
-            if os.path.exists(p):
-                return p
-        return os.path.join(self.папка_кода, "vova.jpg")
+    def открыть_настройки(self, instance):
+        окно = ModalView(size_hint=(0.92, 0.72), background_color=(0.13, 0.13, 0.19, 1))
+        макет = BoxLayout(orientation="vertical", padding=15, spacing=10)
+        тек_в = self.игрок.get("уст_версия", settings.ВЕРСИЯ)
+        макет.add_widget(Label(text=f"НАСТРОЙКИ (Версия {тек_в})", font_size="19sp", bold=True, size_hint=(1, 0.12), color=(0.98, 0.89, 0.69, 1)))
 
-    def статы_снаряжения(self):
-        статы = {"урон": 0, "авто_урон": 0, "время": 0, "крит_шанс": 0.05, "крит_множ": 2.0, "награда_бонус": 0.0}
-        надето = self.игрок.get("надето", {})
-        for слот in ("оружие", "броня", "артефакт"):
-            ид = надето.get(слот)
-            вещь = settings.СНАРЯЖЕНИЕ.get(ид)
-            if вещь:
-                for к in статы:
-                    статы[к] += вещь.get(к, 0)
-        return статы
+        кн_зв = Button(text=f"ЗВУК УДАРОВ: {'ВКЛЮЧЕН' if self.игрок.get('звук', True) else 'ВЫКЛЮЧЕН'}", bold=True, background_normal="", background_color=(0.22, 0.24, 0.32, 1), color=(0.85, 0.88, 0.96, 1))
+        def перекл_зв(inst):
+            self.игрок["звук"] = not self.игрок.get("звук", True)
+            inst.text = f"ЗВУК УДАРОВ: {'ВКЛЮЧЕН' if self.игрок['звук'] else 'ВЫКЛЮЧЕН'}"
+            storage.сохранить_сейв(self.файл_сейва, self.игрок)
+        кн_зв.bind(on_release=перекл_зв)
+
+        кн_мз = Button(text=f"ФОНОВАЯ МУЗЫКА: {'ВКЛЮЧЕНА' if self.игрок.get('музыка', True) else 'ВЫКЛЮЧЕНА'}", bold=True, background_normal="", background_color=(0.22, 0.24, 0.32, 1), color=(0.85, 0.88, 0.96, 1))
+        def перекл_мз(inst):
+            self.игрок["музыка"] = not self.игрок.get("музыка", True)
+            inst.text = f"ФОНОВАЯ МУЗЫКА: {'ВКЛЮЧЕНА' if self.игрок['музыка'] else 'ВЫКЛЮЧЕНА'}"
+            if self.музыка:
+                self.музыка.play() if self.игрок["музыка"] else self.музыка.stop()
+            storage.сохранить_сейв(self.файл_сейва, self.игрок)
+        кн_мз.bind(on_release=перекл_мз)
+
+        кн_вб = Button(text=f"ВИБРАЦИЯ: {'ВКЛЮЧЕНА' if self.игрок.get('вибро', True) else 'ВЫКЛЮЧЕНА'}", bold=True, background_normal="", background_color=(0.22, 0.24, 0.32, 1), color=(0.85, 0.88, 0.96, 1))
+        def перекл_вб(inst):
+            self.игрок["вибро"] = not self.игрок.get("вибро", True)
+            inst.text = f"ВИБРАЦИЯ: {'ВКЛЮЧЕНА' if self.игрок['вибро'] else 'ВЫКЛЮЧЕНА'}"
+            storage.сохранить_сейв(self.файл_сейва, self.игрок)
+        кн_вб.bind(on_release=перекл_вб)
+
+        кн_обн = Button(text="ПРОВЕРИТЬ ОБНОВЛЕНИЯ", bold=True, background_normal="", background_color=(0.54, 0.71, 0.98, 1), color=(0.07, 0.07, 0.1, 1))
+        def ручн_обн(inst):
+            окно.dismiss()
+            storage.обновить_из_сети(self.user_data_dir)
+            self.проверить_наличие_обновы(авто=False)
+        кн_обн.bind(on_release=ручн_обн)
+
+        кн_сбр = Button(text="СБРОСИТЬ ПРОГРЕСС (НАЧАТЬ ЗАНОВО)", bold=True, background_normal="", background_color=(0.65, 0.22, 0.26, 1), color=(1, 1, 1, 1))
+        подтв = {"шаг": 0}
+        def сброс_сейва(inst):
+            if подтв["шаг"] == 0:
+                подтв["шаг"] = 1
+                inst.text = "ТОЧНО СБРОСИТЬ? НАЖМИ ЕЩЁ РАЗ!"
+            else:
+                if os.path.exists(self.файл_сейва):
+                    os.remove(self.файл_сейва)
+                self.игрок = storage.загрузить_сейв(self.файл_сейва)
+                self.игрок["id"] = str(uuid.uuid4())[:12]
+                storage.сохранить_сейв(self.файл_сейва, self.игрок)
+                self.обновить_экран()
+                окно.dismiss()
+        кн_сбр.bind(on_release=сброс_сейва)
+
+        макет.add_widget(кн_зв)
+        макет.add_widget(кн_мз)
+        макет.add_widget(кн_вб)
+        макет.add_widget(кн_обн)
+        макет.add_widget(кн_сбр)
+        макет.add_widget(Button(text="ЗАКРЫТЬ", bold=True, background_normal="", background_color=(0.3, 0.32, 0.42, 1), color=(1, 1, 1, 1), on_release=окно.dismiss))
+        окно.add_widget(макет)
+        окно.open()
+
+    def проверить_наличие_обновы(self, авто=True):
+        нов_версия = getattr(settings, "ВЕРСИЯ_СЕРВЕРА", settings.ВЕРСИЯ)
+        тек_версия = self.игрок.get("уст_версия", settings.ВЕРСИЯ)
+        if авто and нов_версия == тек_версия:
+            return
+
+        окно = ModalView(size_hint=(0.9, 0.48), background_color=(0.13, 0.13, 0.19, 1))
+        м = BoxLayout(orientation="vertical", padding=15, spacing=10)
+        есть_новая = (нов_версия != тек_версия)
+        заг = Label(text=f"ВЫШЛА ОБНОВА {нов_версия}!" if есть_новая else "ОБНОВЛЕНИЯ", font_size="20sp", bold=True, size_hint=(1, 0.22), color=(0.98, 0.89, 0.69, 1))
+        инфо = Label(
+            text=f"Доступна новая версия ({нов_версия}).\nОбновить прямо сейчас без переустановки?" if есть_новая else f"Установлена актуальная версия ({тек_версия}).\nМожно перекачать файлы принудительно.",
+            font_size="14sp", halign="center", size_hint=(1, 0.46), color=(0.85, 0.88, 0.96, 1)
+        )
+        кнопки = BoxLayout(size_hint=(1, 0.26), spacing=8)
+        кн_да = Button(text="ОБНОВИТЬ СЕЙЧАС" if есть_новая else "ПЕРЕКАЧАТЬ", bold=True, background_normal="", background_color=(0.65, 0.89, 0.63, 1), color=(0.07, 0.07, 0.1, 1))
+        кн_нет = Button(text="ПОЗЖЕ", bold=True, background_normal="", background_color=(0.3, 0.32, 0.42, 1), color=(1, 1, 1, 1), on_release=окно.dismiss)
+        кнопки.add_widget(кн_да)
+        кнопки.add_widget(кн_нет)
+        м.add_widget(заг)
+        м.add_widget(инфо)
+        м.add_widget(кнопки)
+        окно.add_widget(м)
+        окно.open()
+
+        def начать_скачивание(inst):
+            кн_да.disabled = True
+            инфо.text = "Скачиваю обновление с GitHub..."
+            def задача():
+                ctx = ssl._create_unverified_context()
+                try:
+                    os.makedirs(ПАПКА_ОБНОВ, exist_ok=True)
+                    for имя_ф in ("settings.py", "storage.py", "main.py"):
+                        req = urllib.request.Request(GITHUB_RAW_URL + имя_ф + f"?t={int(time.time())}", method="GET")
+                        with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
+                            код = resp.read().decode("utf-8")
+                        if len(код) > 200:
+                            with open(os.path.join(ПАПКА_ОБНОВ, имя_ф), "w", encoding="utf-8") as f:
+                                f.write(код)
+                    self.игрок["уст_версия"] = нов_версия
+                    storage.сохранить_сейв(self.файл_сейва, self.игрок)
+                    def готово(dt):
+                        заг.text = "ОБНОВА УСТАНОВЛЕНА!"
+                        инфо.text = "Закрой игру и зайди заново,\nчтобы изменения вступили в силу."
+                        кнопки.clear_widgets()
+                        кнопки.add_widget(Button(text="ВЫЙТИ ДЛЯ ПЕРЕЗАПУСКА", bold=True, background_normal="", background_color=(0.65, 0.89, 0.63, 1), color=(0.07, 0.07, 0.1, 1), on_release=lambda x: App.get_running_app().stop()))
+                    Clock.schedule_once(готово, 0)
+                except Exception as e:
+                    def ошибка(dt):
+                        кн_да.disabled = False
+                        инфо.text = f"Ошибка сети: {str(e)[:50]}"
+                    Clock.schedule_once(ошибка, 0)
+            threading.Thread(target=задача, daemon=True).start()
+
+        кн_да.bind(on_release=начать_скачивание)
+                            def проверить_офлайн_доход(self, старый_вход):
+        прошло = min(8 * 3600, max(0, int(time.time() - старый_вход)))
+        множ = 1 + self.игрок.get("престиж", 0)
+        _, б_авто = self.бонус_скина()
+        ст = self.статы_снаряжения()
+        авто_сек = (self.игрок["авто"] + б_авто + ст["авто_урон"]) * множ
+        if прошло >= 60 and авто_сек > 0:
+            заработок = int(прошло * авто_сек * 0.5)
+            if заработок > 0:
+                self.игрок["монеты"] += заработок
+                storage.сохранить_сейв(self.файл_сейва, self.игрок)
+                self.обновить_экран()
+                окно = ModalView(size_hint=(0.88, 0.45), background_color=(0.13, 0.13, 0.19, 1))
+                м = BoxLayout(orientation="vertical", padding=15, spacing=10)
+                м.add_widget(Label(text="ОФЛАЙН-ТРЕНИРОВКА!", font_size="20sp", bold=True, color=(0.98, 0.89, 0.69, 1)))
+                м.add_widget(Label(text=f"Пока тебя не было ({прошло // 60} мин),\nтвои качки заработали:\n+{заработок} Кочкоинов!", font_size="15sp", halign="center", color=(0.65, 0.89, 0.63, 1)))
+                м.add_widget(Button(text="ОТЛИЧНО!", size_hint=(1, 0.25), bold=True, background_normal="", background_color=(0.65, 0.89, 0.63, 1), color=(0.07, 0.07, 0.1, 1), on_release=окно.dismiss))
+                окно.add_widget(м)
+                окно.open()
+
+    def открыть_бонус_дня(self, instance):
+        сегодня = datetime.date.today().isoformat()
+        вчера = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        посл_дата = self.игрок.get("дейли_дата", "")
+        день = self.игрок.get("дейли_день", 0)
+        уже_забрал = (посл_дата == сегодня)
+        след_день = 1 if (посл_дата not in (сегодня, вчера) or день >= 7) else (день + 1)
+        if уже_забрал:
+            след_день = день
+
+        множ = 1 + self.игрок.get("престиж", 0)
+        награды_дней = {1: 500, 2: 1200, 3: 3000, 4: 7500, 5: 18000, 6: 45000, 7: 100000}
+        приз_монет = награды_дней.get(след_день, 500) * множ
+
+        окно = ModalView(size_hint=(0.9, 0.6), background_color=(0.13, 0.13, 0.19, 1))
+        м = BoxLayout(orientation="vertical", padding=15, spacing=10)
+        м.add_widget(Label(text=f"ЕЖЕДНЕВНЫЙ ПОДАРОК (ДЕНЬ {след_день}/7)", font_size="18sp", bold=True, size_hint=(1, 0.16), color=(0.98, 0.89, 0.69, 1)))
+        описание = f"Награда сегодня: +{приз_монет} Кочкоинов" + ("\n+ Случайное Редкое снаряжение!" if след_день == 7 else "\n(Заходи 7 дней подряд для редкой вещи!)")
+        м.add_widget(Label(text=описание, font_size="15sp", halign="center", size_hint=(1, 0.48), color=(0.85, 0.88, 0.96, 1)))
+
+        кн = Button(
+            text="УЖЕ ЗАБРАНО СЕГОДНЯ" if уже_забрал else "ЗАБРАТЬ ПОДАРОК",
+            size_hint=(1, 0.18), bold=True, background_normal="",
+            background_color=(0.22, 0.23, 0.3, 1) if уже_забрал else (0.65, 0.89, 0.63, 1),
+            color=(0.6, 0.62, 0.7, 1) if уже_забрал else (0.07, 0.07, 0.1, 1)
+        )
+        if not уже_забрал:
+            def забрать_дейли(inst):
+                self.игрок["дейли_дата"] = сегодня
+                self.игрок["дейли_день"] = след_день
+                self.игрок["монеты"] += приз_монет
+                if след_день == 7:
+                    редкие = [k for k, v in settings.СНАРЯЖЕНИЕ.items() if v.get("редкость") == "Редкое" and k not in self.игрок["инвентарь"]]
+                    if редкие:
+                        self.игрок["инвентарь"].append(random.choice(редкие))
+                storage.сохранить_сейв(self.файл_сейва, self.игрок)
+                self.обновить_экран()
+                окно.dismiss()
+            кн.bind(on_release=забрать_дейли)
+        м.add_widget(кн)
+        м.add_widget(Button(text="ЗАКРЫТЬ", size_hint=(1, 0.16), bold=True, background_normal="", background_color=(0.3, 0.32, 0.42, 1), color=(1, 1, 1, 1), on_release=окно.dismiss))
+        окно.add_widget(м)
+        окно.open()
+            def текущий_скин(self):
+        return settings.СКИНЫ.get(self.игрок["скин"], list(settings.СКИНЫ.values())[0])
 
     def бонус_скина(self):
-        инфо = settings.СКИНЫ.get(self.игрок.get("скин", "Вова"), {})
-        return инфо.get("бонус_клик", 0), инфо.get("бонус_авто", 0)
-
-    def скин_доступен(self, имя):
-        инфо = settings.СКИНЫ.get(имя)
-        return bool(инфо and инфо.get("включен", True) and инфо.get("enabled", True))
-
-    def поставить_скин(self, имя):
-        if not self.скин_доступен(имя):
-            имя = "Вова"
-        данные = settings.СКИНЫ.get(имя, settings.СКИНЫ["Вова"])
-        self.фото1 = self.путь_к_файлу(данные["фото1"])
-        self.фото2 = self.путь_к_файлу(данные["фото2"])
-        self.игрок["скин"] = имя
-        self.кнопка_клик.source = self.фото1
-
-    def вернуть_фото(self, dt):
-        self.кнопка_клик.source = self.фото1
-    def клик(self, instance):
-        self.кнопка_клик.source = self.фото2
-        Clock.unschedule(self.вернуть_фото)
-        Clock.schedule_once(self.вернуть_фото, 0.15)
-        б_клик, _ = self.бонус_скина()
-        ст = self.статы_снаряжения()
-        прибыль = self.игрок["клик"] + б_клик
-        if random.random() < ст["крит_шанс"]:
-            прибыль = int(прибыль * ст["крит_множ"])
-        self.игрок["монеты"] += прибыль
-        self.игрок["опыт"] += 1
-        if self.игрок["опыт"] >= self.игрок["нужно_опыта"]:
-            self.игрок["уровень"] += 1
-            self.игрок["опыт"] = 0
-            self.игрок["нужно_опыта"] = int(self.игрок["нужно_опыта"] * 1.5)
-            self.игрок["клик"] += 1
-        self.обновить_экран()
-
-    def обновить_экран(self):
-        б_клик, б_авто = self.бонус_скина()
-        ст = self.статы_снаряжения()
-        урон_клик = self.игрок["клик"] + б_клик + ст["урон"]
-        self.текст_монет.text = f"Кочкоины: {self.игрок['монеты']}"
-        self.текст_статов.text = f"Клик: +{self.игрок['клик'] + б_клик} | Авто: +{self.игрок['авто'] + б_авто}/с | Данж: {урон_клик}"
-        self.кн_уровень.text = f"Ур.{self.игрок['уровень']} ({self.игрок['опыт']}/{self.игрок['нужно_опыта']}) | Этаж: {self.игрок['этаж']}"
-
-    def таймер(self, dt):
-        _, б_авто = self.бонус_скина()
-        прибавка = self.игрок["авто"] + б_авто
-        if прибавка > 0:
-            self.игрок["монеты"] += прибавка
-            self.обновить_экран()
-        self.тик += 1
-        if self.тик >= 5:
-            storage.сохранить_сейв(self.файл_сейва, self.игрок)
-            self.тик = 0
-
-    def синхронизировать_топ(self):
-        мой = {"nickname": self.игрок.get("ник", "Игрок"), "coins": int(self.игрок["монеты"]), "level": int(self.игрок["уровень"])}
-        if not TABRICA_TOKEN:
-            return [мой], "Токен Tabrica не вписан"
-        headers = {"Authorization": f"Bearer {TABRICA_TOKEN}", "Content-Type": "application/json"}
-        ctx = ssl._create_unverified_context()
-        try:
-            with urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}?limit=100&response_format=names", headers=headers, method="GET"), timeout=6, context=ctx) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            rows = data.get("data", {}).get("records", []) if isinstance(data, dict) else []
-            мой_номер = None
-            игроки = []
-            for r in rows:
-                dev = str(r.get("device_id", ""))
-                if dev == str(self.игрок["id"]):
-                    мой_номер = r.get("number")
-                    игроки.append(мой)
-                elif r.get("nickname"):
-                    игроки.append({"nickname": str(r.get("nickname")), "coins": int(r.get("coins") or 0), "level": int(r.get("level") or 1)})
-
-            запись = json.dumps({"data": {"device_id": str(self.игрок["id"]), "nickname": мой["nickname"][:16], "coins": мой["coins"], "level": мой["level"]}}).encode("utf-8")
-            if мой_номер is not None:
-                urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}/{мой_номер}", data=запись, headers=headers, method="PATCH"), timeout=6, context=ctx).close()
-            else:
-                urllib.request.urlopen(urllib.request.Request(TABRICA_URL, data=запись, headers=headers, method="POST"), timeout=6, context=ctx).close()
-                игроки.append(мой)
-
-            игроки.sort(key=lambda x: x["coins"], reverse=True)
-            return (игроки[:10] if игроки else [мой]), "Топ-10 игроков онлайн"
-        except Exception as e:
-            детали = e.read().decode("utf-8", errors="ignore")[:80] if hasattr(e, "read") else str(e)[:40]
-            return [мой], f"Офлайн: {детали}"
-        
-    def открыть_лидерборд(self, instance):
-        окно_топ = ModalView(size_hint=(0.92, 0.85), background_color=(0.12, 0.12, 0.18, 1))
-        макет = BoxLayout(orientation="vertical", padding=15, spacing=10)
-        макет.add_widget(Label(text="ТАБЛИЦА ЛИДЕРОВ", font_size="22sp", bold=True, size_hint=(1, 0.08), color=(0.98, 0.89, 0.69, 1)))
-        блок_ника = BoxLayout(size_hint=(1, 0.09), spacing=8)
-        поле_ника = TextInput(text=self.игрок.get("ник", "Игрок"), multiline=False, font_size="16sp", hint_text="Введи ник")
-        кн_ник = Button(text="ОК", size_hint=(0.28, 1), bold=True, background_normal="", background_color=(0.65, 0.89, 0.63, 1), color=(0.07, 0.07, 0.11, 1))
-        блок_ника.add_widget(поле_ника)
-        блок_ника.add_widget(кн_ник)
-        макет.add_widget(блок_ника)
-        статус = Label(text="Загрузка...", font_size="13sp", size_hint=(1, 0.06), color=(0.8, 0.84, 0.96, 1))
-        макет.add_widget(статус)
-        скролл = ScrollView(size_hint=(1, 0.55), do_scroll_x=False)
-        список = BoxLayout(orientation="vertical", size_hint_y=None, spacing=6)
+        с = self.текущий_скин()
+        returical", size_hint_y=None, spacing=6)
         список.bind(minimum_height=список.setter("height"))
         скролл.add_widget(список)
         макет.add_widget(скролл)
