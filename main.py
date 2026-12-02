@@ -27,7 +27,7 @@ import settings, storage
 
 Window.clearcolor = (0.11, 0.11, 0.16, 1)
 
-TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/2/records"
+TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/1/records"
 TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
 GITHUB_RAW_URL = "https://raw.githubusercontent.com/mailru30304-boop/Clicker/main/"
 
