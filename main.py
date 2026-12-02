@@ -1,7 +1,17 @@
 import os, sys, json, uuid, random, time, datetime, ssl, threading, urllib.request
 from kivy.app import App
 
-ПАПКА_ОБНОВ = os.path.join(os.path.expanduser("~"), ".kochclicker_ota")
+def _папка_ота():
+    if platform == "android":
+        try:
+            from jnius import autoclass
+            ctx = autoclass("org.kivy.android.PythonActivity").mActivity
+            return os.path.join(ctx.getFilesDir().getAbsolutePath(), "app", "ota_update")
+        except Exception:
+            pass
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "ota_update")
+
+ПАПКА_ОБНОВ = _папка_ота()
 if os.path.exists(os.path.join(ПАПКА_ОБНОВ, "main.py")) and ПАПКА_ОБНОВ not in sys.path:
     sys.path.insert(0, ПАПКА_ОБНОВ)
     if __name__ == "__main__":
@@ -270,14 +280,15 @@ class КочКликер(App):
             инфо.text = "Скачиваю обновление с GitHub..."
             def задача():
                 ctx = ssl._create_unverified_context()
+                папка_цель = os.path.join(self.user_data_dir, "ota_update")
                 try:
-                    os.makedirs(ПАПКА_ОБНОВ, exist_ok=True)
+                    os.makedirs(папка_цель, exist_ok=True)
                     for имя_ф in ("settings.py", "storage.py", "main.py"):
                         req = urllib.request.Request(GITHUB_RAW_URL + имя_ф + f"?t={int(time.time())}", method="GET")
                         with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
                             код = resp.read().decode("utf-8")
                         if len(код) > 200:
-                            with open(os.path.join(ПАПКА_ОБНОВ, имя_ф), "w", encoding="utf-8") as f:
+                            with open(os.path.join(папка_цель, имя_ф), "w", encoding="utf-8") as f:
                                 f.write(код)
                     self.игрок["уст_версия"] = нов_версия
                     storage.сохранить_сейв(self.файл_сейва, self.игрок)
