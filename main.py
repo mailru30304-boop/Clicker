@@ -73,7 +73,7 @@ class КочКликер(App):
             self.старт_серии_кликов = сейчас
         self.последний_клик_время = сейчас
 
-        if getattr(self, "старт_серии_кликов", 0.0) and (сейчас - self.старт_серии_кликов) >= 600:
+        if getattr(self, "старт_серии_кликов", 0.0) and (сейчас - self.старт_серии_кликов) >=600:
             self.показать_ночной_пранк()
             return False, ""
 
@@ -943,6 +943,12 @@ class КочКликер(App):
         headers = {"Authorization": f"Bearer {TABRICA_TOKEN}", "Content-Type": "application/json"}
         ctx = ssl._create_unverified_context()
         try:
+            url_таблицы = TABRICA_URL.rsplit("/records", 1)[0]
+            with urllib.request.urlopen(urllib.request.Request(url_таблицы, headers=headers, method="GET"), timeout=6, context=ctx) as r_meta:
+                meta = json.loads(r_meta.read().decode("utf-8"))
+            колонки = meta.get("data", {}).get("columns", [])
+            карта_id = {str(c.get("name", "")).strip(): str(c.get("id", "")) for c in колонки}
+
             with urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}?limit=100&response_format=names", headers=headers, method="GET"), timeout=6, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             rows = data.get("data", {}).get("records", []) if isinstance(data, dict) else []
@@ -964,7 +970,14 @@ class КочКликер(App):
                 self.игрок["ник"] = баз_ник
                 storage.сохранить_сейв(self.файл_сейва, self.игрок)
 
-            запись = json.dumps({"data": {"device_id": str(self.игрок["id"]), "nickname": ник_топ, "coins": мой["coins"], "level": мой["level"]}}).encode("utf-8")
+            тело = {}
+            значения = {"device_id": str(self.игрок["id"]), "nickname": ник_топ, "coins": мой["coins"], "level": мой["level"]}
+            for имя_кол, знач in значения.items():
+                cid = карта_id.get(имя_кол)
+                if cid:
+                    тело[cid] = знач
+
+            запись = json.dumps({"data": тело}).encode("utf-8")
             if мой_номер is not None:
                 urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}/{мой_номер}", data=запись, headers=headers, method="PATCH"), timeout=6, context=ctx).close()
             else:
@@ -974,8 +987,11 @@ class КочКликер(App):
             игроки.sort(key=lambda x: x["coins"], reverse=True)
             return (игроки[:10] if игроки else [мой]), "Топ-10 игроков онлайн"
         except Exception as e:
-            детали = e.read().decode("utf-8", errors="ignore")[:80] if hasattr(e, "read") else str(e)[:40]
+            детали = e.read().decode("utf-8", errors="ignore")[:120] if hasattr(e, "read") else str(e)[:60]
             return [мой], f"Офлайн: {детали}"
+
+
+
 
     def открыть_лидерборд(self, instance):
         окно = ModalView(size_hint=(0.94, 0.86), background_color=(0.13, 0.13, 0.19, 1))
