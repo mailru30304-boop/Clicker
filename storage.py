@@ -1,8 +1,8 @@
 import os, json, time, ssl, urllib.request
 import settings
 
-URL_КОНФИГА = "https://api.tabrica.ru/public/v2/databases/1/tables/2/records"
-URL_ПАПКИ = "https://raw.githubusercontent.com/mailru30304-boop/Clicker/main/"
+URL_КОНФИГА = "https://tabrica.ru"
+URL_ПАПКИ = "https://githubusercontent.com"
 TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
 
 def обновить_из_сети(папка_данных):
@@ -10,20 +10,23 @@ def обновить_из_сети(папка_данных):
     файл_кэша = os.path.join(папка_данных, "config_cache.json")
     данные = None
     try:
-        url = f"{URL_КОНФИГА}?limit=50&response_format=names"
+        url = f"{URL_КОНФИГА}?limit=500&response_format=names"
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {TABRICA_TOKEN}"}, method="GET")
         with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
             raw = json.loads(resp.read().decode("utf-8"))
             rows = raw.get("data", {}).get("records", []) if isinstance(raw, dict) else []
             собранное = {}
             for r in rows:
-                k = str(r.get("key", "")).strip()
-                v = r.get("json_data", "")
-                if k and v:
-                    try:
-                        собранное[k] = json.loads(v) if isinstance(v, str) else v
-                    except Exception:
-                        pass
+                k = str(r.get("key") or "").strip()
+                v = r.get("json_data")
+                if k and v is not None and str(v).strip() != "":
+                    if isinstance(v, (dict, list)):
+                        собранное[k] = v
+                    else:
+                        try:
+                            собранное[k] = json.loads(str(v).strip())
+                        except Exception:
+                            собранное[k] = str(v).strip()
             if собранное:
                 данные = собранное
                 with open(файл_кэша, "w", encoding="utf-8") as f:
@@ -124,4 +127,3 @@ def сохранить_сейв(путь, игрок):
             json.dump(игрок, f, ensure_ascii=False)
     except Exception:
         pass
-
