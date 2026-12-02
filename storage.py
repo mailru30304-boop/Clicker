@@ -124,3 +124,4 @@ def сохранить_сейв(путь, игрок):
             json.dump(игрок, f, ensure_ascii=False)
     except Exception:
         pass
+
