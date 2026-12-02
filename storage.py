@@ -64,6 +64,10 @@ def обновить_из_сети(папка_данных):
         settings.ПРОМОКОДЫ.update({str(k).upper(): v for k, v in данные["промокоды"].items()})
     if "версия" in данные:
         settings.ВЕРСИЯ_СЕРВЕРА = str(данные["версия"]).strip().strip('"')
+    if "админ_правки" in данные and isinstance(данные["админ_правки"], dict):
+        settings.АДМИН_ПРАВКИ = данные["админ_правки"]
+    else:
+        settings.АДМИН_ПРАВКИ = {}
 
     for скин in settings.СКИНЫ.values():
         for ключ in ("фото1", "фото2"):
