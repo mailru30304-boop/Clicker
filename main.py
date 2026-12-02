@@ -955,41 +955,30 @@ class КочКликер(App):
         headers = {"Authorization": f"Bearer {TABRICA_TOKEN}", "Content-Type": "application/json"}
         ctx = ssl._create_unverified_context()
         try:
-            url_таблицы = TABRICA_URL.rsplit("/records", 1)[0]
-            with urllib.request.urlopen(urllib.request.Request(url_таблицы, headers=headers, method="GET"), timeout=6, context=ctx) as r_meta:
-                meta = json.loads(r_meta.read().decode("utf-8"))
-            колонки = meta.get("data", {}).get("columns", [])
-            карта_id = {str(c.get("name", "")).strip(): str(c.get("id", "")) for c in колонки}
-
             with urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}?limit=100&response_format=names", headers=headers, method="GET"), timeout=6, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             rows = data.get("data", {}).get("records", []) if isinstance(data, dict) else []
             мой_номер = None
             игроки = []
             for r in rows:
-                dev = str(r.get("device_id", ""))
-                чуж_ник = str(r.get("nickname", "")).strip()
+                dev = str(r.get("device_id") or "").strip()
+                чуж_ник = str(r.get("nickname") or "").strip()
+                if not чуж_ник or чуж_ник == "None":
+                    continue
                 чуж_баз = чуж_ник.split("] ", 1)[-1].lower()
-                if dev != str(self.игрок["id"]) and новый_ник and чуж_баз == баз_ник.lower():
+                if dev and dev != str(self.игрок["id"]) and новый_ник and чуж_баз == баз_ник.lower():
                     return [мой], f"Ник «{баз_ник}» уже занят другим игроком!"
                 if dev == str(self.игрок["id"]):
                     мой_номер = r.get("number")
                     игроки.append(мой)
-                elif чуж_ник:
+                else:
                     игроки.append({"nickname": чуж_ник, "coins": int(r.get("coins") or 0), "level": int(r.get("level") or 1)})
 
             if новый_ник:
                 self.игрок["ник"] = баз_ник
                 storage.сохранить_сейв(self.файл_сейва, self.игрок)
 
-            тело = {}
-            значения = {"device_id": str(self.игрок["id"]), "nickname": ник_топ, "coins": мой["coins"], "level": мой["level"]}
-            for имя_кол, знач in значения.items():
-                cid = карта_id.get(имя_кол)
-                if cid:
-                    тело[cid] = знач
-
-            запись = json.dumps({"data": тело}).encode("utf-8")
+            запись = json.dumps({"data": {"device_id": str(self.игрок["id"]), "nickname": ник_топ, "coins": мой["coins"]}}).encode("utf-8")
             if мой_номер is not None:
                 urllib.request.urlopen(urllib.request.Request(f"{TABRICA_URL}/{мой_номер}", data=запись, headers=headers, method="PATCH"), timeout=6, context=ctx).close()
             else:
@@ -997,11 +986,10 @@ class КочКликер(App):
                 игроки.append(мой)
 
             игроки.sort(key=lambda x: x["coins"], reverse=True)
-            return (игроки[:10] if игроки else [мой]), "Топ-10 игроков онлайн"
+            return (игроки[:10] if игроки else [мой]), f"Топ-10 онлайн | ID: {self.игрок['id']}"
         except Exception as e:
             детали = e.read().decode("utf-8", errors="ignore")[:120] if hasattr(e, "read") else str(e)[:60]
             return [мой], f"Офлайн: {детали}"
-
 
 
 
