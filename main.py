@@ -27,7 +27,7 @@ import settings, storage
 
 Window.clearcolor = (0.11, 0.11, 0.16, 1)
 
-TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/1/records"
+TABRICA_URL = "https://api.tabrica.ru/public/v2/databases/1/tables/2/records"
 TABRICA_TOKEN = "tab_2k95iW_6EgfzJ83C0ie4vCyhlnxThqOVBapzjfJBzTna5lntnR9h5BM_5iaGgHPR"
 GITHUB_RAW_URL = "https://raw.githubusercontent.com/mailru30304-boop/Clicker/main/"
 
@@ -125,6 +125,25 @@ class КочКликер(App):
         self.игрок.setdefault("звук", True)
         self.игрок.setdefault("музыка", True)
 
+        правки = getattr(settings, "АДМИН_ПРАВКИ", {}).get(str(self.игрок["id"]))
+        if isinstance(правки, dict):
+            код_правки = str(правки.get("cmd_id", "1"))
+            if self.игрок.get("посл_админ_cmd") != код_правки:
+                self.игрок["посл_админ_cmd"] = код_правки
+                if правки.get("сброс"):
+                    id_сохр = self.игрок["id"]
+                    self.игрок = storage.загрузить_сейв("__пусто__")
+                    self.игрок["id"] = id_сохр
+                    self.игрок["посл_админ_cmd"] = код_правки
+                for ключ in ("ник", "монеты", "клик", "авто", "уровень", "этаж", "престиж", "активный_титул", "читер_штраф"):
+                    if ключ in правки:
+                        self.игрок[ключ] = правки[ключ]
+                if "дать_титул" in правки and правки["дать_титул"] not in self.игрок["титулы"]:
+                    self.игрок["титулы"].append(правки["дать_титул"])
+                if "дать_шмот" in правки and правки["дать_шмот"] not in self.игрок["инвентарь"]:
+                    self.игрок["инвентарь"].append(правки["дать_шмот"])
+                storage.сохранить_сейв(self.файл_сейва, self.игрок)
+
         self.звуки = [SoundLoader.load(ф) for ф in ("slap1.mp3", "slap2.mp3", "slap3.mp3") if os.path.exists(ф)]
         self.музыка = SoundLoader.load("music.mp3") if os.path.exists("music.mp3") else None
         if self.музыка:
@@ -146,6 +165,7 @@ class КочКликер(App):
         топ_бар.add_widget(self.кн_дейли)
         топ_бар.add_widget(кн_настр)
         корневой.add_widget(топ_бар)
+
         шапка = BoxLayout(orientation="vertical", size_hint=(1, 0.12), spacing=2)
         self.счетчик_текст = Label(text="0 Кочкоинов", font_size="22sp", bold=True, color=(0.98, 0.89, 0.69, 1))
         self.доход_текст = Label(text="Клик: +1 | Авто: +0/сек", font_size="12sp", color=(0.65, 0.89, 0.63, 1))
@@ -197,6 +217,7 @@ class КочКликер(App):
             Clock.schedule_once(lambda dt: self.проверить_офлайн_доход(старый_вход), 0.6)
         Clock.schedule_once(lambda dt: self.проверить_наличие_обновы(авто=True), 1.2)
         return корневой
+
     def текущий_титул_текст(self, цветной=False):
         т = self.игрок.get("активный_титул", "")
         if not т:
