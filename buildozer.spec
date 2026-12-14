@@ -5,7 +5,7 @@ package.domain = org.vova
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,kv,ttf,mp3,wav,json
 version = 2.0
-requirements = python3,kivy==2.3.0,sdl2_image,sdl2_ttf,sdl2_mixer,pillow,openssl,certifi
+requirements = python3,kivy,sdl2_image,sdl2_ttf,sdl2_mixer,pillow,openssl,certifi
 orientation = portrait
 fullscreen = 1
 android.permissions = INTERNET
