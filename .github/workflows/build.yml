@@ -44,7 +44,7 @@ jobs:
         run: |
           pip install "pip<25" setuptools wheel
           pip install cython==0.29.36 virtualenv buildozer
-          buildozer android debug
+          yes | buildozer android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
