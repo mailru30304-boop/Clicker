@@ -51,4 +51,3 @@ jobs:
         with:
           name: KochClicker-APK
           path: bin/*.apk
-
