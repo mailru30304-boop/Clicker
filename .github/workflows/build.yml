@@ -30,12 +30,13 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-v6-${{ hashFiles('buildozer.spec') }}
 
       - name: Install system packages
         run: |
+          sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y build-essential git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake libjpeg-dev libfreetype6-dev lld patch
+          sudo apt-get install -y build-essential git zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake libjpeg-dev libfreetype6-dev lld patch lib32stdc++6 lib32z1
 
       - name: Build APK
         env:
@@ -43,7 +44,12 @@ jobs:
           BUILDOZER_WARN_ON_ROOT: 0
         run: |
           pip install "pip<25" setuptools wheel
-          pip install cython==0.29.36 virtualenv buildozer
+          pip install cython==0.29.36 virtualenv buildozer==1.5.0
+          yes | buildozer android debug || true
+          SDKMANAGER=$(find ~/.buildozer -name "sdkmanager" | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$HOME/.buildozer/android/platform/android-sdk" "build-tools;34.0.0" "platforms;android-34" "platform-tools"
+          fi
           yes | buildozer android debug
 
       - name: Upload APK
