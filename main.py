@@ -1,6 +1,6 @@
 # main.py — главный файл приложения «КочКликер 2.0»
 import os, sys, json, uuid, random, time, datetime, threading
-import urllib.request
+import urllib.request, urllib.parse
 from kivy.config import Config
 
 Config.set("input", "mouse", "mouse,disable_multitouch")
@@ -28,6 +28,7 @@ from kivy.animation import Animation
 from kivy.core.window import Window
 from kivy.core.audio import SoundLoader
 from kivy.clock import Clock
+from kivy.metrics import dp
 import settings, storage, village
 from ui_kit import КликабельнаяКартинка, ИгроваяКнопка, ИгроваяШкала, КарточкаСКартинкой
 
@@ -101,7 +102,7 @@ class КочКликер(App):
         if сейчас - getattr(self, "посл_тап_комбо", 0.0) > 1.8:
             self.комбо_очки = 0
         self.посл_тап_комбо = сейчас
-        self.комбо_очки = min(100, getattr(self, "комбо_очки", 0) + 2)
+        self.комбо_очки = min(100, getattr(self, "комбо_очки", 0) + 0.3)
         if self.комбо_очки >= 100 and сейчас > getattr(self, "ярость_до", 0.0):
             self.ярость_до = сейчас + 15.0
             self.комбо_очки = 0
@@ -112,11 +113,11 @@ class КочКликер(App):
         сейчас = time.monotonic()
         if сейчас < getattr(self, "ярость_до", 0.0):
             ост = (self.ярость_до - сейчас) / 15.0
-            return 3.0, ост, f"ЯРОСТЬ x3 ({int(self.ярость_до - сейчас)}с)"
+            return 2.0, ост, f"ЯРОСТЬ x3 ({int(self.ярость_до - сейчас)}с)"
         if сейчас - getattr(self, "посл_тап_комбо", 0.0) > 1.8:
             self.комбо_очки = 0
         к = getattr(self, "комбо_очки", 0)
-        множ = round(1.0 + (к / 100.0) * 1.2, 2)
+        множ = round(1.0 + (к / 100.0) * 0.3, 2)
         return множ, (к / 100.0), f"Комбо x{множ} ({к}%)"
 
     def проверка_античит(self):
@@ -201,7 +202,7 @@ class КочКликер(App):
         окно.open()
 
     def build(self):
-        self.title = "КочКликер 2.0"
+        self.title = "КочКликер 2.3"
         self.история_кликов = []
         self.кликов_за_сессию = 0
         self.смен_темы_за_сессию = 0
@@ -612,20 +613,24 @@ class КочКликер(App):
         окно.add_widget(корень)
         окно.open()
 
-    def открыть_магазин(self, *args):
+       def открыть_магазин(self, *args):
         тема = self.текущая_тема()
         окно = ModalView(size_hint=(0.94, 0.88), background_color=tuple(тема["фон"]))
-        корень = BoxLayout(orientation="vertical", padding=12, spacing=8)
-        корень.add_widget(Label(text="МАГАЗИН КАЧАЛКИ", font_size="16sp", bold=True, size_hint_y=None, height=30, color=tuple(тема["акцент"])))
+        корень = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
+        корень.add_widget(Label(text="МАГАЗИН КАЧАЛКИ", font_size="16sp", bold=True, size_hint_y=None, height=dp(34), color=tuple(тема["акцент"])))
         скролл = ScrollView()
-        список = BoxLayout(orientation="vertical", spacing=8, size_hint_y=None)
+        список = BoxLayout(orientation="vertical", spacing=dp(8), size_hint_y=None)
         список.bind(minimum_height=список.setter("height"))
 
         for у in self.список_настроек(settings.УЛУЧШЕНИЯ):
             uid = у.get("id", "u1")
             ур = self.игрок["уровни_улучшений"].get(uid, 0)
             цена = int(у["цена"] * (у["рост"] ** ур))
-            кн = ИгроваяКнопка(text=f"{у['имя']} (Ур.{ур}) • +{у['прибавка']} {у['тип']}\nЦена: {storage.формат_числа(цена)} кочкоинов", font_size="11sp", size_hint_y=None, height=58, цвет_фона=тема["панель"], color=(0.92, 0.96, 1, 1))
+            кн = ИгроваяКнопка(
+                text=f"{у['имя']} (Ур.{ур}) • +{у['прибавка']} {у['тип']}\nЦена: {storage.формат_числа(цена)} кочкоинов",
+                font_size="11sp", size_hint_y=None, height=dp(68), padding=dp(6),
+                цвет_фона=тема["панель"], color=(0.92, 0.96, 1, 1)
+            )
 
             def купить(inst, item=у, i_id=uid, cost=цена):
                 if self.игрок["монеты"] >= cost:
@@ -645,9 +650,10 @@ class КочКликер(App):
 
         скролл.add_widget(список)
         корень.add_widget(скролл)
-        корень.add_widget(ИгроваяКнопка(text="ЗАКРЫТЬ", size_hint_y=None, height=40, цвет_фона=(0.82, 0.3, 0.38, 1), color=(1, 1, 1, 1), on_release=окно.dismiss))
+        корень.add_widget(ИгроваяКнопка(text="ЗАКРЫТЬ", size_hint_y=None, height=dp(42), цвет_фона=(0.82, 0.3, 0.38, 1), color=(1, 1, 1, 1), on_release=окно.dismiss))
         окно.add_widget(корень)
         окно.open()
+        
 
     def открыть_снаряжение(self, *args):
         тема = self.текущая_тема()
